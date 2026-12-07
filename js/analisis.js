@@ -10,6 +10,7 @@
 
 import { S, DATA } from './state.js';
 import { totals, cryptoPrice, stockPrice, stockMul, savingsIdr } from './storage.js';
+import { currentUser, saveRebalanceTargets } from '../firebase/firebase-config.js';
 
 const i18n = (typeof window !== 'undefined' && window.psys && window.psys.i18n) || null;
 function t(k, fb)         { return i18n ? i18n.t(k, fb) : (fb || k); }
@@ -321,7 +322,7 @@ function renderAllocation() {
     });
   });
 
-  const targets = (S.rebalTargets || { stocks: 30, crypto: 40, gold: 15, bonds: 0, savings: 15 });
+  const targets = S.rebalTargets;
   legend.innerHTML = segs.map(function (s) {
     const pct = grand > 0 ? (s.val / grand) * 100 : 0;
     const target = targets[s.key] || 0;
@@ -420,7 +421,7 @@ function renderRisk() {
 function renderRebalance() {
   const T = totals();
   const grand = T.t || 0;
-  const targets = S.rebalTargets || { stocks: 30, crypto: 40, gold: 15, bonds: 0, savings: 15 };
+  const targets = S.rebalTargets;
   const actual  = grand > 0 ? {
     stocks:  (T.k  / grand) * 100,
     crypto:  (T.c  / grand) * 100,
@@ -449,7 +450,7 @@ function renderRebalance() {
   const top = diffs.slice(0, 3).filter(function (d) { return Math.abs(d.diff) > 1; });
 
   if (sub) {sub.textContent = top.length
-    ? (lang() === 'id' ? top.length + ' aksi · target ' + state.period : top.length + ' actions · target ' + state.period)
+    ? (lang() === 'id' ? top.length + ' aksi' : top.length + (top.length === 1 ? ' action' : ' actions'))
     : (lang() === 'id' ? 'Sudah sesuai target' : 'Already on target');}
 
   if (!top.length) {
@@ -479,7 +480,7 @@ function renderRebalance() {
       + '    <div class="rb-row__what__sub">' + esc(why) + '</div>'
       + '  </div>'
       + '  <div class="rb-row__from"><span class="label">' + esc(lang() === 'id' ? 'Sekarang' : 'Now') + '</span><span class="val">' + esc(fmtIDR(d.idr, { compact: true })) + ' · ' + actualV.toFixed(1) + '%</span></div>'
-      + '  <div class="rb-row__to"><span class="label">' + esc(lang() === 'id' ? 'Sesudah' : 'After') + '</span><span class="val">' + esc(fmtIDR(targetIdr, { compact: true })) + ' · ' + target.toFixed(1) + '%</span></div>'
+      + '  <div class="rb-row__to"><span class="label">' + esc(lang() === 'id' ? 'Sesudah' : 'After') + '</span><span class="val">' + esc(fmtIDR(targetIdr, { compact: true })) + ' · ' + target + '%</span></div>'
       + '  <div class="rb-row__cost"><span class="label">' + esc(lang() === 'id' ? 'est. biaya' : 'est. cost') + '</span><span>' + esc(fmtIDR(cost)) + '</span></div>'
       + '  <div class="rb-row__action"><button class="btn btn--primary" data-an-rb-log="' + esc(d.key) + '">' + esc(lang() === 'id' ? 'Catat' : 'Log') + '</button></div>'
       + '</div>';
@@ -827,11 +828,78 @@ function wireRebalanceLog() {
   });
 }
 
+function wireRebalanceTargets() {
+  const edit = document.querySelector('[data-an-rb-edit]');
+  const form = document.querySelector('[data-an-rb-form]');
+  if (!edit || !form) {return;}
+
+  const fields = Array.from(form.querySelectorAll('input[type="number"]'));
+  const total = form.querySelector('[data-an-rb-total]');
+  const status = form.querySelector('[data-an-rb-status]');
+  const save = form.querySelector('button[type="submit"]');
+  let draftUser;
+
+  function showStatus(message) {
+    status.textContent = message;
+    status.hidden = !message;
+  }
+
+  function updateTotal() {
+    const hundredths = fields.reduce((sum, field) => sum + Math.round(Number(field.value) * 100), 0);
+    total.value = new Intl.NumberFormat(lang(), { maximumFractionDigits: 2 }).format(hundredths / 100) + '%';
+    return hundredths;
+  }
+
+  edit.addEventListener('click', function () {
+    draftUser = currentUser;
+    fields.forEach(field => { field.value = S.rebalTargets[field.name]; });
+    showStatus('');
+    updateTotal();
+    window.psys.modal.open('rebalanceTargetsModal');
+  });
+
+  form.addEventListener('input', function () {
+    showStatus('');
+    updateTotal();
+  });
+
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    if (save.disabled || !form.checkValidity()) {return;}
+    if (updateTotal() !== 10_000) {
+      showStatus(t('an.rb.invalid', 'Jumlah semua target harus 100%.'));
+      return;
+    }
+    if (draftUser !== currentUser) {
+      window.psys.modal.close('rebalanceTargetsModal');
+      return;
+    }
+
+    const targets = { ...S.rebalTargets };
+    fields.forEach(field => { targets[field.name] = field.valueAsNumber; });
+    edit.disabled = save.disabled = true;
+    fields.forEach(field => { field.readOnly = true; });
+    showStatus(t('an.rb.saving', 'Menyimpan…'));
+    try {
+      await saveRebalanceTargets(targets);
+      window.psys.modal.close('rebalanceTargetsModal');
+    } catch (error) {
+      console.error('[rebalance] Save error:', error);
+      showStatus(t('an.rb.save-error', 'Target gagal disimpan. Coba lagi.'));
+    } finally {
+      fields.forEach(field => { field.readOnly = false; });
+      edit.disabled = save.disabled = false;
+      if (!form.closest('.modal').hasAttribute('data-open')) {edit.focus();}
+    }
+  });
+}
+
 function init() {
   if (i18n) {i18n.applyI18n();}
   wirePeriod();
   wireJump();
   wireRebalanceLog();
+  wireRebalanceTargets();
   rerender();
 
   window.addEventListener('portfolio:update', rerender);

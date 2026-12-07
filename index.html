@@ -565,7 +565,7 @@
         <div class="section-title">
           <h2 data-i18n="an.rb.title">Saran rebalance</h2>
           <span class="rb-sub" data-an-rb-sub>…</span>
-          <a href="#" class="more" data-i18n="an.rb.edit">Edit target →</a>
+          <button type="button" class="more" data-an-rb-edit aria-haspopup="dialog" aria-controls="rebalanceTargetsModal" data-i18n="an.rb.edit">Edit target →</button>
         </div>
         <div class="rebalance" data-an-rb></div>
       </section>
@@ -764,6 +764,12 @@
         'an.risk.title':    'Diagnosa risiko',
         'an.rb.title':      'Saran rebalance',
         'an.rb.edit':       'Edit target →',
+        'an.rb.targets':    'Target alokasi',
+        'an.rb.help':       'Atur persentase tiap kelas aset. Total harus 100%.',
+        'an.rb.total':      'Total',
+        'an.rb.invalid':    'Jumlah semua target harus 100%.',
+        'an.rb.saving':     'Menyimpan…',
+        'an.rb.save-error': 'Target gagal disimpan. Coba lagi.',
         'an.sig.title':     'Sinyal & catatan',
         'an.hm.title':      'Riwayat bulanan',
         'an.hm.sub':        'Return per bulan, 3 tahun terakhir. Hijau = naik, merah = turun.',
@@ -834,6 +840,12 @@
         'an.risk.title':    'Risk diagnosis',
         'an.rb.title':      'Rebalance suggestions',
         'an.rb.edit':       'Edit target →',
+        'an.rb.targets':    'Allocation targets',
+        'an.rb.help':       'Set the percentage for each asset class. The total must be 100%.',
+        'an.rb.total':      'Total',
+        'an.rb.invalid':    'Allocation targets must add up to 100%.',
+        'an.rb.saving':     'Saving…',
+        'an.rb.save-error': 'Could not save your targets. Try again.',
         'an.sig.title':     'Signals & notes',
         'an.hm.title':      'Monthly history',
         'an.hm.sub':        'Return per month, last 3 years. Green = up, red = down.',
@@ -899,7 +911,50 @@
   </div>
 </div>
 
-<!-- ══ IMPORT modal (native redesign — PDF + image OCR + paste) ══ -->
+<div class="modal" id="rebalanceTargetsModal" role="dialog" aria-modal="true" aria-labelledby="rebalanceTargetsTitle" aria-describedby="rebalanceTargetsHelp">
+  <div class="modal__backdrop"></div>
+  <form class="modal__card" data-an-rb-form>
+    <div class="modal__head">
+      <div>
+        <div class="modal__title" id="rebalanceTargetsTitle" data-i18n="an.rb.targets">Target alokasi</div>
+        <div class="modal__sub" id="rebalanceTargetsHelp" data-i18n="an.rb.help">Atur persentase tiap kelas aset. Total harus 100%.</div>
+      </div>
+      <button type="button" class="modal__close" data-modal-close aria-label="Close">✕</button>
+    </div>
+    <div class="modal__body">
+      <div class="modal__field modal__field--row rebalance-targets">
+        <div class="modal__field">
+          <label for="rebalanceStocks"><span data-i18n="hd.cat.stocks">Saham</span> (%)</label>
+          <input id="rebalanceStocks" name="stocks" type="number" min="0" max="100" step="0.01" required>
+        </div>
+        <div class="modal__field">
+          <label for="rebalanceCrypto"><span data-i18n="hd.cat.crypto">Crypto</span> (%)</label>
+          <input id="rebalanceCrypto" name="crypto" type="number" min="0" max="100" step="0.01" required>
+        </div>
+        <div class="modal__field">
+          <label for="rebalanceGold"><span data-i18n="hd.cat.gold">Emas</span> (%)</label>
+          <input id="rebalanceGold" name="gold" type="number" min="0" max="100" step="0.01" required>
+        </div>
+        <div class="modal__field">
+          <label for="rebalanceBonds"><span data-i18n="hd.cat.bonds">Obligasi</span> (%)</label>
+          <input id="rebalanceBonds" name="bonds" type="number" min="0" max="100" step="0.01" required>
+        </div>
+        <div class="modal__field">
+          <label for="rebalanceSavings"><span data-i18n="hd.cat.savings">Tabungan</span> (%)</label>
+          <input id="rebalanceSavings" name="savings" type="number" min="0" max="100" step="0.01" required>
+        </div>
+      </div>
+      <div><span data-i18n="an.rb.total">Total</span> <output data-an-rb-total></output></div>
+      <div class="modal__sub" data-an-rb-status role="status" hidden></div>
+    </div>
+    <div class="modal__actions">
+      <button type="button" class="btn" data-modal-close data-i18n="btn.cancel">Batal</button>
+      <button type="submit" class="btn btn--primary" data-i18n="btn.save">Simpan</button>
+    </div>
+  </form>
+</div>
+
+<!-- ══ IMPORT modal (CSV, PDF, image OCR, and pasted text) ══ -->
 <div class="modal" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
   <div class="modal__backdrop"></div>
   <div class="modal__card modal__card--lg">
@@ -907,7 +962,7 @@
       <div class="modal__head__icon is-signal">↓</div>
       <div>
         <div class="modal__title" id="importModalTitle">Impor data</div>
-        <div class="modal__sub" data-imp-sub>Upload PDF / gambar (OCR) atau tempel teks.</div>
+        <div class="modal__sub" data-imp-sub>Unggah CSV, PDF, atau gambar (OCR), atau tempel teks.</div>
       </div>
       <button class="modal__close" data-modal-close aria-label="Close">✕</button>
     </div>

@@ -12,6 +12,10 @@ export function uid() {
   return Math.random().toString(36).slice(2, 9);
 }
 
+export const DEFAULT_REBALANCE_TARGETS = {
+  crypto: 35, gold: 12, stocks: 25, bonds: 15, savings: 13,
+};
+
 // ── Application State ────────────────────────────────────────────
 export const S = {
   currency: 'IDR',
@@ -46,7 +50,7 @@ export const S = {
   goalTarget: 2_000_000_000,
   // Rebalancing targets — saved per user
   rebalTargets: {
-    crypto: 35, gold: 12, stocks: 25, bonds: 15, savings: 13,  // % target per asset class
+    ...DEFAULT_REBALANCE_TARGETS,
     tickers: {}   // { 'BBCA': 10, 'BTC': 25, ... } % of total portfolio
   },
 };

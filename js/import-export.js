@@ -8,7 +8,7 @@
    text extraction (PDF.js / Tesseract.js), and a clean commit
    path into DATA + Firestore.
 
-   Inputs : PDF, image (OCR), pasted text
+   Inputs : CSV, PDF, image (OCR), pasted text
    Outputs: PDF report, CSV spreadsheet
 
    Heavy libs (PDF.js ~300KB, Tesseract ~2MB, jsPDF) are loaded
@@ -197,7 +197,7 @@ function sourceOptions() {
 function renderStep1() {
   imp.step = 1;
   const sub = document.querySelector('#importModal .modal__sub');
-  if (sub) {sub.textContent = tt('Upload a PDF / image (OCR) or paste text.', 'Upload PDF / gambar (OCR) atau tempel teks.');}
+  if (sub) {sub.textContent = tt('Upload CSV, PDF, or an image (OCR), or paste text.', 'Unggah CSV, PDF, atau gambar (OCR), atau tempel teks.');}
 
   body().innerHTML =
     '<div class="imp-field">' +
@@ -207,9 +207,9 @@ function renderStep1() {
     '</div>' +
     '<div class="imp-drop" data-imp-drop tabindex="0">' +
     '  <div class="imp-drop__ic">⇪</div>' +
-    '  <div class="imp-drop__main">' + tt('Drop PDF or image here, or click to choose', 'Letakkan PDF / gambar di sini, atau klik untuk pilih') + '</div>' +
+    '  <div class="imp-drop__main">' + tt('Drop a CSV, PDF, or image here, or click to choose', 'Seret CSV, PDF, atau gambar ke sini, atau klik untuk memilih') + '</div>' +
     '  <div class="imp-drop__sub">' + tt('PDF parsed as text · images run through OCR', 'PDF dibaca sebagai teks · gambar lewat OCR') + '</div>' +
-    '  <input type="file" accept="application/pdf,image/*" multiple hidden data-imp-file>' +
+    '  <input type="file" accept=".csv,text/csv,.pdf,application/pdf,.png,image/*" multiple hidden data-imp-file>' +
     '</div>' +
     '<div class="imp-progress" data-imp-progress hidden>' +
     '  <div class="imp-progress__bar"><span data-imp-progress-fill></span></div>' +
@@ -256,38 +256,56 @@ function applyDetect(raw) {
   if (imp.source !== 'auto') {return;}
   const d = autoDetectSource(raw);
   if (d) {
-    imp.source = d;
-    const sel = document.querySelector('[data-imp-source]');
-    if (sel) {sel.value = d;}
     const fn = document.querySelector('[data-imp-filename]');
     if (fn) {fn.textContent += '  ·  ' + tt('Detected', 'Terdeteksi') + ': ' + ((IMPORT_RULES[d] && IMPORT_RULES[d].label) || d);}
-    renderHint();
   }
 }
 
 async function handleFiles(fileList) {
-  const files = Array.prototype.slice.call(fileList || []);
+  const files = Array.from(fileList || []);
   if (!files.length) {return;}
-  const pdfs = files.filter(function (f) { return f.type === 'application/pdf' || /\.pdf$/i.test(f.name); });
-  const imgs = files.filter(function (f) { return f.type.indexOf('image/') === 0; });
-  imp.fileName = files.length === 1 ? files[0].name : files.length + ' files';
-  const fn = document.querySelector('[data-imp-filename]');
-  if (fn) {fn.textContent = imp.fileName;}
 
-  let text = '';
-  try {
-    if (pdfs.length) {text += await extractPdfText(pdfs, setProgress);}
-    if (imgs.length) {text += (text ? '\n\n' : '') + await extractOcrText(imgs, setProgress);}
-  } catch (e) {
-    setProgress(1, tt('Failed: ', 'Gagal: ') + e.message);
-    alert(tt('Failed to read file: ', 'Gagal membaca file: ') + e.message);
-    return;
+  const csvs = [], pdfs = [], imgs = [];
+  for (const file of files) {
+    if (/\.csv$/i.test(file.name) || file.type === 'text/csv') {csvs.push(file);}
+    else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {pdfs.push(file);}
+    else if (/\.png$/i.test(file.name) || file.type.startsWith('image/')) {imgs.push(file);}
+    else {
+      alert(tt('Choose a CSV, PDF, or image file.', 'Pilih file CSV, PDF, atau gambar.'));
+      return;
+    }
   }
 
-  imp.raw = text;
-  const ta = document.querySelector('[data-imp-textarea]');
-  if (ta) {ta.value = text;}
-  applyDetect(text);
+  imp.loadingFiles = files;
+  const next = actions().querySelector('[data-imp-next]');
+  next.disabled = true;
+  const onProgress = function (frac, message) {
+    if (imp.loadingFiles === files) {setProgress(frac, message);}
+  };
+
+  try {
+    const parts = [];
+    if (csvs.length) {parts.push(...await Promise.all(csvs.map(file => file.text())));}
+    if (pdfs.length) {parts.push(await extractPdfText(pdfs, onProgress));}
+    if (imgs.length) {parts.push(await extractOcrText(imgs, onProgress));}
+    if (imp.loadingFiles !== files) {return;}
+
+    imp.raw = parts.filter(Boolean).join('\n\n');
+    imp.fileName = files.length === 1 ? files[0].name : files.length + tt(' files', ' file');
+    document.querySelector('[data-imp-filename]').textContent = imp.fileName;
+    document.querySelector('[data-imp-textarea]').value = imp.raw;
+    applyDetect(imp.raw);
+  } catch (e) {
+    if (imp.loadingFiles === files) {
+      onProgress(1, tt('Failed: ', 'Gagal: ') + e.message);
+      alert(tt('Failed to read file: ', 'Gagal membaca file: ') + e.message);
+    }
+  } finally {
+    if (imp.loadingFiles === files) {
+      imp.loadingFiles = null;
+      next.disabled = false;
+    }
+  }
 }
 
 function wireStep1() {
@@ -297,7 +315,7 @@ function wireStep1() {
   const drop = document.querySelector('[data-imp-drop]');
   const file = document.querySelector('[data-imp-file]');
   if (drop && file) {
-    drop.addEventListener('click', function () { file.click(); });
+    drop.addEventListener('click', function (e) { if (e.target !== file) {file.click();} });
     drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
     drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('is-drag'); });
     drop.addEventListener('dragleave', function () { drop.classList.remove('is-drag'); });
@@ -305,7 +323,10 @@ function wireStep1() {
       e.preventDefault(); drop.classList.remove('is-drag');
       handleFiles(e.dataTransfer && e.dataTransfer.files);
     });
-    file.addEventListener('change', function () { handleFiles(file.files); });
+    file.addEventListener('change', function () {
+      handleFiles(file.files);
+      file.value = '';
+    });
   }
 
   const next = document.querySelector('[data-imp-next]');
@@ -313,8 +334,9 @@ function wireStep1() {
 }
 
 function doParse() {
+  if (imp.loadingFiles) {return;}
   const ta = document.querySelector('[data-imp-textarea]');
-  if (ta && ta.value.trim()) {imp.raw = ta.value;}
+  if (ta) {imp.raw = ta.value;}
   if (!imp.raw.trim()) {
     alert(tt('No data yet — upload a file or paste text first.', 'Belum ada data — upload file atau tempel teks dulu.'));
     return;
@@ -328,7 +350,6 @@ function doParse() {
         'Sumber tidak terdeteksi. Pilih sumber dari dropdown.'));
       return;
     }
-    imp.source = src;
   }
   const rule = IMPORT_RULES[src];
   if (!rule || typeof rule.parse !== 'function') {
@@ -346,7 +367,7 @@ function doParse() {
   imp.results = rows;
   imp.checked = {};
   rows.forEach(function (_, i) { imp.checked[i] = true; });
-  renderStep2();
+  renderStep2(src);
 }
 
 const CAT_LABEL = {
@@ -365,14 +386,14 @@ function rowSummary(r) {
   return r.name || JSON.stringify(r);
 }
 
-function renderStep2() {
+function renderStep2(src) {
   imp.step = 2;
   const sub = document.querySelector('#importModal .modal__sub');
   if (sub) {sub.textContent = tt('Review rows, untick anything you don\'t want, then import.',
     'Periksa baris, hapus centang yang tak diinginkan, lalu impor.');}
 
   const rows = imp.results;
-  const label = (IMPORT_RULES[imp.source] && IMPORT_RULES[imp.source].label) || imp.source;
+  const label = (IMPORT_RULES[src] && IMPORT_RULES[src].label) || src;
 
   if (!rows.length) {
     body().innerHTML = '<div class="imp-empty">' +

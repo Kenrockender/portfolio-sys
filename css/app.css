@@ -1685,6 +1685,7 @@
 .modal__field select:focus,
 .modal__field textarea:focus { border-color: var(--signal); }
 .modal__field--row { grid-template-columns: 1fr 1fr; gap: var(--sp-m); }
+.rebalance-targets input { min-width: 0; }
 
 .modal__actions {
   display: flex;

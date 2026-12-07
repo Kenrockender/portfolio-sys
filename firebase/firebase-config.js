@@ -4,7 +4,7 @@
  * ══════════════════════════════════════════
  */
 
-import { S, DATA, setDATA, setHistoryData, setPrice, setFxRate } from '../js/state.js';
+import { S, DATA, DEFAULT_REBALANCE_TARGETS, setDATA, setHistoryData, setPrice, setFxRate } from '../js/state.js';
 import { setPlan } from '../js/plans.js';
 
 // ══════════════════════════════════════════
@@ -57,14 +57,14 @@ function setCloudStatus(text, isErr = false) {
 }
 
 /** Path Firestore berdasarkan UID user yang login */
-function userDocRef() {
+function userDocRef(docId = 'main') {
   if (!currentUser || !db) return null;
   if (isCanvasEnv) {
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    return firebase.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'portfolio_data', 'main');
+    return firebase.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'portfolio_data', docId);
   }
   // Setiap user punya path sendiri: users/{uid}/portfolio/main
-  return firebase.doc(db, 'users', currentUser.uid, 'portfolio', 'main');
+  return firebase.doc(db, 'users', currentUser.uid, 'portfolio', docId);
 }
 
 // ── Tampilkan / Sembunyikan Login Overlay ─────────────────────────
@@ -177,6 +177,7 @@ export function initCloud() {
   // Listener: dipanggil setiap kali auth state berubah
   // (login, logout, atau saat halaman dibuka & session masih aktif)
   firebase.onAuthStateChanged(auth, async (user) => {
+    S.rebalTargets = { ...DEFAULT_REBALANCE_TARGETS, tickers: {} };
     if (user) {
       // ── User sudah login ──────────────────────────────────────
       currentUser = user;
@@ -196,7 +197,7 @@ export function initCloud() {
       if (nameEl) nameEl.textContent = user.displayName || user.email || '';
 
       // Load data dari cloud
-      await loadDataFromCloud();
+      await Promise.all([loadDataFromCloud(), loadRebalanceTargets()]);
 
       // Load plan user (free / pro)
       await loadUserPlan();
@@ -215,6 +216,32 @@ export function initCloud() {
       setCloudStatus('OFFLINE');
     }
   });
+}
+
+async function loadRebalanceTargets() {
+  const user = currentUser;
+  const ref = userDocRef('rebalance');
+  try {
+    const snap = await firebase.getDoc(ref);
+    if (user === currentUser && snap.exists()) {
+      S.rebalTargets = { ...S.rebalTargets, ...snap.data() };
+      window.dispatchEvent(new CustomEvent('portfolio:update'));
+    }
+  } catch (e) {
+    console.error('[FIREBASE] Rebalance targets load error:', e);
+  }
+}
+
+export async function saveRebalanceTargets(targets) {
+  const user = currentUser;
+  const ref = userDocRef('rebalance');
+  if (!ref || isAuthInProgress) { throw new Error('Portfolio is not ready'); }
+
+  await firebase.setDoc(ref, targets);
+  if (user === currentUser) {
+    S.rebalTargets = targets;
+    window.dispatchEvent(new CustomEvent('portfolio:update'));
+  }
 }
 
 // ── Load Data from Cloud ──────────────────────────────────────────

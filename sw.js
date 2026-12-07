@@ -25,7 +25,8 @@
 //       entry dropped, new /api/crypto + /api/fx endpoints.
 // v20 = app is now the home page (index.html); marketing page moved to
 //       promo.html, no more /app split.
-const CACHE_NAME = 'portfolio-sys-v20';
+// v21 = allocation targets editor and CSV file import.
+const CACHE_NAME = 'portfolio-sys-v21';
 const RUNTIME_CACHE = 'portfolio-runtime-v2';
 const API_CACHE = 'portfolio-api-v1';
 const API_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes

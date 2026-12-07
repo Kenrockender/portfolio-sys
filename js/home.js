@@ -515,7 +515,7 @@ function renderDiversification() {
   const headEl    = document.querySelector('[data-div-head]');
   const bodyEl    = document.querySelector('[data-div-body]');
   const insightEl = document.querySelector('[data-div-insight]');
-  const targets = S.rebalTargets || { stocks: 30, crypto: 40, gold: 15, bonds: 0, savings: 15 };
+  const targets = S.rebalTargets;
   if (headEl) {headEl.textContent = getLang() === 'id'
     ? 'Target profil kamu'
     : 'Your profile target';}
